@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>신나는 국악 놀이: 개고리개골청 (v2)</title>
+    <style>
+        body { font-family: 'Malgun Gothic', sans-serif; background-color: #f0fdf4; margin: 0; padding: 20px; text-align: center; }
+        .container { max-width: 900px; margin: 0 auto; background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        h1 { color: #166534; margin-bottom: 5px; }
+        h2 { color: #15803d; border-bottom: 2px solid #bbf7d0; padding-bottom: 8px; }
+        .screen { display: none; }
+        .active { display: block; }
+        button { background-color: #22c55e; color: white; border: none; padding: 14px 28px; font-size: 18px; border-radius: 8px; cursor: pointer; margin: 10px; transition: 0.2s; font-weight: bold; }
+        button:hover { background-color: #16a34a; }
+        
+        /* 1단계: 오선지/가사/장단 매칭 테이블 */
+        .music-table { width: 100%; border-collapse: collapse; margin: 20px 0; background: #fff; }
+        .music-table th, .music-table td { border: 1px solid #cbd5e1; padding: 12px; text-align: center; }
+        .music-table th { background-color: #dcfce7; color: #14532d; }
+        .notation { font-size: 14px; color: #475569; font-style: italic; }
+        .lyrics { font-size: 18px; font-weight: bold; color: #1e3a8a; }
+        .jangdan { font-size: 20px; font-weight: bold; color: #b91c1c; }
+
+        /* 2단계: 카메라 장단 및 인식 표시 */
+        #webcam-container { position: relative; width: 500px; height: 375px; background: #333; margin: 15px auto; border-radius: 12px; overflow: hidden; border: 4px solid #16a34a; }
+        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+        .recognition-overlay { position: absolute; bottom: 20px; left: 0; right: 0; background: rgba(0, 0, 0, 0.7); color: #66bb6a; padding: 10px; font-size: 24px; font-weight: bold; display: none; }
+        .motion-btn { background-color: #3b82f6; }
+        .motion-btn:hover { background-color: #2563eb; }
+        
+        /* 3단계: 드래그 앤 드롭 및 그림 보기 */
+        .quiz-container { display: flex; flex-direction: column; align-items: center; gap: 20px; margin-top: 20px; }
+        .sentence-box { display: flex; gap: 15px; align-items: center; background: #e0f2fe; padding: 15px; border-radius: 10px; width: 90%; justify-content: space-between; }
+        .drop-zone { width: 160px; height: 90px; border: 3px dashed #0284c7; background: #fff; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: bold; color: #0284c7; overflow: hidden; }
+        .drop-zone img { width: 100%; height: 100%; object-fit: contain; }
+        .drop-zone.over { background: #bae6fd; }
+        
+        .choices-pool { display: flex; gap: 20px; margin-top: 25px; justify-content: center; background: #f8fafc; padding: 15px; border-radius: 10px; border: 1px dashed #cbd5e1; }
+        .choice-item { width: 100px; height: 80px; padding: 5px; background: #fff; border: 2px solid #eab308; border-radius: 8px; cursor: grab; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .choice-item img { width: 100%; height: 75%; object-fit: contain; margin-bottom: 2px; pointer-events: none; }
+        
+        /* 결과 모달 */
+        .result-modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border: 4px solid #22c55e; padding: 30px; border-radius: 15px; z-index: 100; box-shadow: 0 10px 25px rgba(0,0,0,0.2); }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="screen-main" class="screen active">
+        <h1>🐸 신나는 국악 놀이 게임 🐸</h1>
+        <p>태블릿과 카메라를 이용해 '개고리개골청'을 완벽하게 배워봅시다!</p>
+        <button onclick="initAudioAndStart()">게임 시작하기</button>
+    </div>
+
+    <div id="screen-intro" class="screen">
+        <h2>1. 개고리개골청 알아보기 (중중모리 장단)</h2>
+        <p>가사, 오선지 음(계이름), 그리고 이에 맞는 장구 장단을 매칭하며 노래를 들어보세요!</p>
+        
+        <table class="music-table">
+            <thead>
+                <tr>
+                    <th style="width: 25%;">오선지 표기 (멜로디 음)</th>
+                    <th style="width: 50%;">노래 가사</th>
+                    <th style="width: 25%;">장구 장단</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="notation">🎵 미 - 라 - 라</td>
+                    <td class="lyrics">개 고 리</td>
+                    <td class="jangdan" style="color:#b91c1c;">🙌 덩</td>
+                </tr>
+                <tr>
+                    <td class="notation">🎵 라 - 시 - 라</td>
+                    <td class="lyrics">개 골 청</td>
+                    <td class="jangdan" style="color:#2563eb;">🤚 덕</td>
+                </tr>
+                <tr>
+                    <td class="notation">🎵 미 - 라 - 라</td>
+                    <td class="lyrics">방 죽 에 사 는</td>
+                    <td class="jangdan" style="color:#ea580c;">✋ 쿵</td>
+                </tr>
+                <tr>
+                    <td class="notation">🎵 라 - 시 - 라</td>
+                    <td class="lyrics">개 구 리</td>
+                    <td class="jangdan" style="color:#2563eb;">🤚 덕</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <button onclick="playSong()">🎵 개고리개골청 노래 듣기</button>
+        <br><br>
+        <button onclick="changeScreen('screen-camera')">다음: 카메라 장단 익히기 ➡️</button>
+    </div>
+
+    <div id="screen-camera" class="screen">
+        <h2>2. 카메라 장단 연습 (모션 인식)</h2>
+        <p>카메라 앞에서 동작을 취해보세요! 상단에 인식된 동작이 실시간으로 표시됩니다.</p>
+        
+        <div id="webcam-container">
+            <video id="webcam" autoplay playsinline></video>
+            <div id="recognition-text" class="recognition-overlay">인식 대기 중...</div>
+        </div>
+        
+        <div>
+            <p>👇 태블릿 터치로 장구 소리 직접 들어보기 👇</p>
+            <button class="motion-btn" onclick="simulateMotion('덩', '🙌 박수 치기 (덩)')">🙌 덩 (박수)</button>
+            <button class="motion-btn" onclick="simulateMotion('덕', '🤚 오른손 들기 (덕)')">🤚 덕 (오른손)</button>
+            <button class="motion-btn" onclick="simulateMotion('쿵', '✋ 왼손 들기 (쿵)')">✋ 쿵 (왼손)</button>
+        </div>
+        <br>
+        <button onclick="stopCamera(); changeScreen('screen-quiz')">다음: 동작 끼워넣기 퀴즈 ➡️</button>
+    </div>
+
+    <div id="screen-quiz" class="screen">
+        <h2>3. 알맞은 개구리 놀이동작 끼워넣기</h2>
+        <p>아래 그림(동작 스티커)을 드래그해서 가사에 알맞은 빈칸에 내려놓으세요!</p>
+        
+        <div class="quiz-container">
+            <div class="sentence-box" data-answer="frog_roll">
+                <span>① <strong>개고리 개골청</strong> (자진머리 속도에 맞춰 팔을 굴려요)</span>
+                <div class="drop-zone" ondrop="drop(event)" ondragover="allowDrop(event)">여기에 놓기</div>
+            </div>
+            <div class="sentence-box" data-answer="frog_jump">
+                <span>② <strong>방죽에 사는 개구리</strong> (박자에 맞춰 방방 뛰어요)</span>
+                <div class="drop-zone" ondrop="drop(event)" ondragover="allowDrop(event)">여기에 놓기</div>
+            </div>
+            <div class="sentence-box" data-answer="frog_swim">
+                <span>③ <strong>미나리 밭에 개구리</strong> (양팔로 헤엄치듯 헤집어요)</span>
+                <div class="drop-zone" ondrop="drop(event)" ondragover="allowDrop(event)">여기에 놓기</div>
+            </div>
+        </div>
+
+        <div class="choices-pool">
+            <div class="choice-item" draggable="true" ondragstart="drag(event)" id="choice1" data-code="frog_roll">
+                <img src="https://placehold.co/100x70/fef08a/0f172a?text=Frog_Roll" alt="팔 굴리기">
+                <span>팔 굴리기</span>
+            </div>
+            <div class="choice-item" draggable="true" ondragstart="drag(event)" id="choice2" data-code="frog_throw">
+                <img src="https://placehold.co/100x70/fef08a/0f172a?text=Frog_Throw" alt="뒤로 던지기">
+                <span>뒤로 던지기</span>
+            </div>
+            <div class="choice-item" draggable="true" ondragstart="drag(event)" id="choice3" data-code="frog_jump">
+                <img src="https://placehold.co/100x70/fef08a/0f172a?text=Frog_Jump" alt="방방 뛰기">
+                <span>방방 뛰기</span>
+            </div>
+            <div class="choice-item" draggable="true" ondragstart="drag(event)" id="choice4" data-code="frog_swim">
+                <img src="https://placehold.co/100x70/fef08a/0f172a?text=Frog_Swim" alt="헤집기">
+                <span>헤집기</span>
+            </div>
+        </div>
+
+        <br><br>
+        <button style="background-color: #ea580c;" onclick="checkAnswers()">정답 확인 및 채점하기 🎯</button>
+    </div>
+</div>
+
+<div id="resultModal" class="result-modal">
+    <h2 id="resultTitle">결과</h2>
+    <h1 id="resultScore" style="color: #e11d48; font-size: 48px;">0점</h1>
+    <p id="resultFeedback">다시 도전해볼까요?</p>
+    <button onclick="closeModal()">닫기</button>
+</div>
+
+<audio id="snd-kung" src="Janggu_5_2.wav" preload="auto"></audio>
+<audio id="snd-deok" src="Janggu_3_2.wav" preload="auto"></audio>
+<audio id="snd-deong" src="Janggu_1_1.wav" preload="auto"></audio>
+
+<script>
+    // 브라우저 오디오 권한 허용 및 첫 화면 진입 고치기
+    function initAudioAndStart() {
+        // 더미 재생으로 오디오 컨텍스트 잠금 해제
+        document.getElementById('snd-kung').play().then(() => {
+            document.getElementById('snd-kung').pause();
+            document.getElementById('snd-deok').play().then(() => { document.getElementById('snd-deok').pause(); });
+            document.getElementById('snd-deong').play().then(() => { document.getElementById('snd-deong').pause(); });
+        }).catch(e => console.log("Audio Context Locked:", e));
+
+        changeScreen('screen-intro');
+    }
+
+    function changeScreen(screenId) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(screenId).classList.add('active');
+        
+        if(screenId === 'screen-camera') {
+            startCamera();
+        }
+    }
+
+    // 오디오 강제 초기화 후 재생 함수
+    function playJanggu(type) {
+        let audio;
+        if(type === '쿵') audio = document.getElementById('snd-kung');
+        if(type === '덕') audio = document.getElementById('snd-deok');
+        if(type === '덩') audio = document.getElementById('snd-deong');
+        
+        if(audio) {
+            audio.currentTime = 0; // 재생 위치 초기화
+            audio.play().catch(err => console.log("재생 오류 발생:", err));
+        }
+    }
+
+    // 모션 인식 시뮬레이션 및 오버레이 텍스트 표기 함수
+    function simulateMotion(type, description) {
+        playJanggu(type);
+        
+        const overlay = document.getElementById('recognition-text');
+        overlay.innerText = "🤖 인식된 동작: " + description;
+        overlay.style.display = "block";
+        
+        // 1.5초 뒤에 원래 메시지로 복구
+        setTimeout(() => {
+            overlay.innerText = "인식 대기 중...";
+        }, 1500);
+    }
+
+    function playSong() {
+        alert("🎵 오선지 계이름 구조에 맞춰 '개고리 개골청~' 노래가 재생됩니다.");
+    }
+
+    // 카메라 작동 연동
+    let streamRef = null;
+    async function startCamera() {
+        try {
+            const video = document.getElementById('webcam');
+            streamRef = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = streamRef;
+            document.getElementById('recognition-text').style.display = "block";
+        } catch (err) {
+            console.log("카메라 접근 불가 혹은 권한 거부");
+        }
+    }
+
+    function stopCamera() {
+        if(streamRef) {
+            streamRef.getTracks().forEach(track => track.stop());
+        }
+    }
+
+    // 3단계: 이미지 드래그 앤 드롭 구현 로직 변경
+    function allowDrop(ev) {
+        ev.preventDefault();
+    }
+
+    function drag(ev) {
+        // 드래그하는 요소의 ID와 데이터 코드 전달
+        ev.dataTransfer.setData("text/plain", ev.target.id);
+    }
+
+    function drop(ev) {
+        ev.preventDefault();
+        const dataId = ev.dataTransfer.getData("text/plain");
+        const draggedElement = document.getElementById(dataId);
+        
+        if (draggedElement && ev.target.classList.contains('drop-zone')) {
+            // 빈 공간을 초기화하고 복사된 이미지 요소를 추가
+            ev.target.innerHTML = "";
+            const imgClone = draggedElement.querySelector('img').cloneNode(true);
+            ev.target.appendChild(imgClone);
+            // 정답 체킹용 속성 부여
+            ev.target.setAttribute("data-student-answer", draggedElement.getAttribute("data-code"));
+            ev.target.style.background = "#fff";
+        }
+    }
+
+    // 드래그 앤 드롭 그림 채점
+    function checkAnswers() {
+        const boxes = document.querySelectorAll('.sentence-box');
+        let correctCount = 0;
+        let totalQuestions = boxes.length;
+
+        boxes.forEach(box => {
+            const correctAnswer = box.getAttribute('data-answer');
+            const zone = box.querySelector('.drop-zone');
+            const studentAnswer = zone.getAttribute('data-student-answer');
+
+            if(studentAnswer === correctAnswer) {
+                correctCount++;
+                zone.style.border = "3px solid #22c55e";
+            } else {
+                zone.style.border = "3px solid #ef4444";
+                zone.innerHTML = "<span style='color:#ef4444; font-size:12px;'>다시 풀어보세요</span>";
+                zone.removeAttribute('data-student-answer');
+            }
+        });
+
+        let finalScore = Math.round((correctCount / totalQuestions) * 100);
+        document.getElementById('resultScore').innerText = finalScore + "점";
+        
+        if(finalScore === 100) {
+            document.getElementById('resultTitle').innerText = "🎉 대단해요! 올바른 동작입니다 🎉";
+            document.getElementById('resultFeedback').innerText = "개구리들의 전통 신체 표현 동작을 완벽히 매칭했습니다!";
+        } else {
+            document.getElementById('resultTitle').innerText = "🤔 아쉬워요! 틀린 동작이 있습니다 🤔";
+            document.getElementById('resultFeedback').innerText = "빨간색 표시된 빈칸에 맞는 그림 카드를 다시 드래그해 보세요.";
+        }
+        document.getElementById('resultModal').style.display = 'block';
+    }
+
+    function closeModal() {
+        document.getElementById('resultModal').style.display = 'none';
+    }
+</script>
+
+</body>
+</html>
